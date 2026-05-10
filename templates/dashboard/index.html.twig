@@ -1,0 +1,647 @@
+{% macro sort_link(label, field, filters, sort) %}
+    {% set nextDirection = sort.field == field and sort.direction == 'ASC' ? 'DESC' : 'ASC' %}
+    <a href="{{ path('dashboard', filters|merge({'sort': field, 'direction': nextDirection, 'page': 1})) }}">
+        {{ label }}
+        {% if sort.field == field %}
+            <span>{{ sort.direction == 'ASC' ? '↑' : '↓' }}</span>
+        {% endif %}
+    </a>
+{% endmacro %}
+
+{% import _self as table %}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ContentHub | Dashboard</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Inter, Arial, Helvetica, sans-serif;
+            background: #f6f8fb;
+            color: #152033;
+        }
+
+        a {
+            color: inherit;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 250px minmax(0, 1fr);
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            background: #12312b;
+            color: #f7fff9;
+            padding: 28px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 34px;
+            font-size: 22px;
+            font-weight: 800;
+        }
+
+        .brand-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: #2DC44D;
+            display: grid;
+            place-items: center;
+            font-size: 18px;
+        }
+
+        .nav a {
+            display: block;
+            padding: 12px 14px;
+            border-radius: 8px;
+            text-decoration: none;
+            color: #dff8e8;
+            font-weight: 700;
+        }
+
+        .nav a.active,
+        .nav a:hover {
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+        }
+
+        .sidebar-note {
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+            padding-top: 18px;
+            color: #cbe9d5;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .main {
+            min-width: 0;
+            padding: 28px 34px 38px;
+        }
+
+        .topbar,
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .topbar {
+            margin-bottom: 26px;
+        }
+
+        .updated,
+        .muted {
+            color: #667085;
+            font-size: 13px;
+        }
+
+        .hero {
+            margin-bottom: 24px;
+        }
+
+        .hero h1 {
+            margin: 0 0 7px;
+            font-size: 30px;
+        }
+
+        .hero p {
+            margin: 0;
+            color: #667085;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+
+        .stat-card,
+        .filters,
+        .panel,
+        .mini-panel {
+            background: #ffffff;
+            border: 1px solid #e4e8ef;
+            border-radius: 8px;
+            box-shadow: 0 10px 24px rgba(21, 32, 51, 0.05);
+        }
+
+        .stat-card {
+            padding: 18px;
+        }
+
+        .stat-card span {
+            display: block;
+            color: #667085;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .stat-card strong {
+            font-size: 26px;
+        }
+
+        .filters {
+            display: grid;
+            grid-template-columns: minmax(180px, 2fr) minmax(140px, 1fr) minmax(150px, 1fr) 120px auto auto;
+            gap: 12px;
+            padding: 16px;
+            margin-bottom: 18px;
+        }
+
+        .filters input,
+        .filters select,
+        .filters button,
+        .button-link {
+            height: 42px;
+            border-radius: 8px;
+            border: 1px solid #d5dbe6;
+            background: #ffffff;
+            padding: 0 12px;
+            font-size: 14px;
+        }
+
+        .filters button,
+        .button-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .filters button {
+            background: #2DC44D;
+            border-color: #2DC44D;
+            color: #ffffff;
+        }
+
+        .button-link {
+            color: #315246;
+        }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 290px;
+            gap: 18px;
+        }
+
+        .panel {
+            overflow: hidden;
+        }
+
+        .panel-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid #e4e8ef;
+        }
+
+        .panel-header h2,
+        .mini-panel h3 {
+            margin: 0;
+            font-size: 18px;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            padding: 14px 16px;
+            border-bottom: 1px solid #e4e8ef;
+            text-align: left;
+            white-space: nowrap;
+            font-size: 14px;
+        }
+
+        th {
+            background: #eef6f1;
+            color: #315246;
+            font-size: 13px;
+        }
+
+        th a {
+            text-decoration: none;
+        }
+
+        tbody tr:hover {
+            background: #f8fbf9;
+        }
+
+        .badge,
+        .score,
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            min-height: 26px;
+            border-radius: 999px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .badge-video,
+        .badge-json {
+            background: #e7f8ec;
+            color: #247c40;
+        }
+
+        .badge-text {
+            background: #e7efff;
+            color: #2857b7;
+        }
+
+        .badge-xml {
+            background: #fff4df;
+            color: #955a00;
+        }
+
+        .score {
+            min-width: 66px;
+            justify-content: center;
+            background: #12312b;
+            color: #ffffff;
+        }
+
+        .pagination {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 20px 18px;
+            flex-wrap: wrap;
+        }
+
+        .pagination-info {
+            padding: 14px 20px 0;
+            text-align: center;
+            color: #667085;
+            font-size: 13px;
+        }
+
+        .pagination-button,
+        .pagination-ellipsis {
+            width: 40px;
+            height: 40px;
+            border: 1px solid #2DC44D;
+            border-radius: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #168635;
+            background: #ffffff;
+            text-decoration: none;
+            font-weight: 800;
+        }
+
+        .pagination-button.active {
+            background: #2DC44D;
+            color: #ffffff;
+            border-color: #2DC44D;
+        }
+
+        .pagination-button.disabled {
+            pointer-events: none;
+            opacity: 0.45;
+        }
+
+        .pagination-ellipsis {
+            color: #168635;
+        }
+
+        .side-panels {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .mini-panel {
+            padding: 18px;
+        }
+
+        .health-row,
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 14px;
+            padding: 13px 0;
+            border-bottom: 1px solid #e4e8ef;
+            font-size: 14px;
+        }
+
+        .health-row:last-child,
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+
+        .status-healthy {
+            background: #e7f8ec;
+            color: #247c40;
+        }
+
+        .status-failed {
+            background: #ffe8e8;
+            color: #b42318;
+        }
+
+        .status-waiting {
+            background: #eef1f5;
+            color: #475467;
+        }
+
+        .bar {
+            height: 8px;
+            overflow: hidden;
+            border-radius: 999px;
+            background: #e4e8ef;
+            margin: 8px 0 14px;
+        }
+
+        .bar span {
+            display: block;
+            height: 100%;
+            background: #2DC44D;
+        }
+
+        .empty {
+            padding: 28px;
+            text-align: center;
+            color: #667085;
+        }
+
+        @media (max-width: 1420px) {
+            .content-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 1180px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                display: none;
+            }
+
+            .stats,
+            .filters {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="layout">
+    <aside class="sidebar">
+        <div>
+            <div class="brand">
+                <div class="brand-icon">CH</div>
+                ContentHub
+            </div>
+
+            <nav class="nav">
+                <a href="{{ path('dashboard') }}" class="active">Dashboard</a>
+            </nav>
+        </div>
+
+        <div class="sidebar-note">
+            JSON ve XML provider verileri içe aktarılır, normalize edilir, skorlanır ve arama API'siyle sunulur.
+        </div>
+    </aside>
+
+    <main class="main">
+        <div class="topbar">
+            <div class="updated">Dashboard</div>
+            <div class="updated">Güncelleme: {{ "now"|date("d.m.Y H:i") }}</div>
+        </div>
+
+        <section class="hero">
+            <h1>İçerik Arama ve Skorlama</h1>
+            <p>Provider içerikleri tek modelde saklanır, skor ve alakalılık kriterleriyle sıralanır.</p>
+        </section>
+
+        <section class="stats">
+            <div class="stat-card">
+                <span>Toplam içerik</span>
+                <strong>{{ metrics.total }}</strong>
+            </div>
+
+            <div class="stat-card">
+                <span>Video</span>
+                <strong>{{ metrics.video }}</strong>
+            </div>
+
+            <div class="stat-card">
+                <span>Metin</span>
+                <strong>{{ metrics.text }}</strong>
+            </div>
+
+            <div class="stat-card">
+                <span>En yüksek skor</span>
+                <strong>{{ metrics.max_score|number_format(2, '.', '') }}</strong>
+            </div>
+        </section>
+
+        <form class="filters" method="get" action="{{ path('dashboard') }}">
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="Başlık veya provider ara">
+
+            <select name="type">
+                <option value="">Tüm türler</option>
+                <option value="video" {{ filters.type == 'video' ? 'selected' : '' }}>Video</option>
+                <option value="text" {{ filters.type == 'text' ? 'selected' : '' }}>Metin</option>
+            </select>
+
+            <select name="provider">
+                <option value="">Tüm provider'lar</option>
+                {% for provider in provider_statuses %}
+                    <option value="{{ provider.name }}" {{ filters.provider == provider.name ? 'selected' : '' }}>
+                        {{ provider.label }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <select name="limit" aria-label="Sayfa boyutu">
+                <option value="5" {{ filters.limit == 5 ? 'selected' : '' }}>5 satır</option>
+                <option value="10" {{ filters.limit == 10 ? 'selected' : '' }}>10 satır</option>
+                <option value="25" {{ filters.limit == 25 ? 'selected' : '' }}>25 satır</option>
+                <option value="50" {{ filters.limit == 50 ? 'selected' : '' }}>50 satır</option>
+            </select>
+
+            <input type="hidden" name="sort" value="{{ sort.field }}">
+            <input type="hidden" name="direction" value="{{ sort.direction }}">
+
+            <button type="submit">Filtrele</button>
+            <a class="button-link" href="{{ path('dashboard') }}">Temizle</a>
+        </form>
+
+        <section class="content-grid">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>İçerik Listesi</h2>
+                    <span class="muted">
+                        {{ pagination.total }} sonuç, sayfa {{ pagination.page }} / {{ pagination.total_pages }}
+                    </span>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>{{ table.sort_link('Başlık', 'title', filters, sort) }}</th>
+                            <th>{{ table.sort_link('Tür', 'type', filters, sort) }}</th>
+                            <th>{{ table.sort_link('Provider', 'provider', filters, sort) }}</th>
+                            <th>{{ table.sort_link('Skor', 'score', filters, sort) }}</th>
+                            <th>{{ table.sort_link('Görüntülenme', 'views', filters, sort) }}</th>
+                            <th>{{ table.sort_link('Beğeni', 'likes', filters, sort) }}</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for content in contents %}
+                            <tr>
+                                <td>{{ content.title }}</td>
+                                <td>
+                                    <span class="badge {{ content.type == 'video' ? 'badge-video' : 'badge-text' }}">
+                                        {{ content.type == 'video' ? 'Video' : 'Metin' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge {{ content.provider == 'json_provider' ? 'badge-json' : 'badge-xml' }}">
+                                        {{ content.provider == 'json_provider' ? 'JSON Provider' : 'XML Provider' }}
+                                    </span>
+                                </td>
+                                <td><span class="score">{{ content.score|number_format(2, '.', '') }}</span></td>
+                                <td>{{ content.views }}</td>
+                                <td>{{ content.likes }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="6" class="empty">İçerik bulunamadı.</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% set paginationParams = filters|merge({'sort': sort.field, 'direction': sort.direction}) %}
+                <div class="pagination-info">
+                    {{ pagination.first_item }} - {{ pagination.last_item }} / {{ pagination.total }} sonuç
+                </div>
+                <nav class="pagination">
+                    <a class="pagination-button {{ pagination.has_previous ? '' : 'disabled' }}"
+                       aria-label="Önceki sayfa"
+                       href="{{ path('dashboard', paginationParams|merge({'page': pagination.previous_page})) }}">
+                        &lsaquo;
+                    </a>
+
+                    {% for item in pagination.items %}
+                        {% if item == 'ellipsis-left' or item == 'ellipsis-right' %}
+                            <span class="pagination-ellipsis">...</span>
+                        {% else %}
+                            <a class="pagination-button {{ item == pagination.page ? 'active' : '' }}"
+                               href="{{ path('dashboard', paginationParams|merge({'page': item})) }}">
+                                {{ item }}
+                            </a>
+                        {% endif %}
+                    {% endfor %}
+
+                    <a class="pagination-button {{ pagination.has_next ? '' : 'disabled' }}"
+                       aria-label="Sonraki sayfa"
+                       href="{{ path('dashboard', paginationParams|merge({'page': pagination.next_page})) }}">
+                        &rsaquo;
+                    </a>
+                </nav>
+            </div>
+
+            <aside class="side-panels">
+                <div class="mini-panel">
+                    <h3>Provider Durumu</h3>
+
+                    {% for provider in provider_statuses %}
+                        <div class="health-row">
+                            <div>
+                                <strong>{{ provider.label }}</strong>
+                                <span class="muted">
+                                    {% if provider.last_import_at %}
+                                        Son içe aktarma: {{ provider.last_import_at|date('d.m.Y H:i') }}
+                                        {% if provider.last_imported_count is not null %}
+                                            - {{ provider.last_imported_count }} kayıt
+                                        {% endif %}
+                                    {% else %}
+                                        Henüz içe aktarma yok
+                                    {% endif %}
+                                </span>
+                                {% if provider.last_error %}
+                                    <span class="muted">{{ provider.last_error }}</span>
+                                {% endif %}
+                            </div>
+                            <span class="status-pill status-{{ provider.status }}">{{ provider.status_label }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="mini-panel">
+                    <h3>Sistem Ayarları</h3>
+
+                    <div class="metric-row">
+                        <span>Arama önbelleği</span>
+                        <strong>300 sn</strong>
+                    </div>
+
+                    <div class="metric-row">
+                        <span>Yeniden deneme</span>
+                        <strong>3 deneme</strong>
+                    </div>
+
+                    <div class="metric-row">
+                        <span>İstek limiti</span>
+                        <strong>30/dk</strong>
+                    </div>
+                </div>
+
+                <div class="mini-panel">
+                    <h3>Provider Dağılımı</h3>
+
+                    {% for provider in provider_statuses %}
+                        {% set providerCount = metrics.provider_counts[provider.name]|default(0) %}
+                        <div class="metric-row">
+                            <span>{{ provider.label }}</span>
+                            <strong>{{ providerCount }}</strong>
+                        </div>
+                        <div class="bar">
+                            <span style="width: {{ metrics.total > 0 ? (providerCount / metrics.total * 100) : 0 }}%"></span>
+                        </div>
+                    {% endfor %}
+                </div>
+            </aside>
+        </section>
+    </main>
+</div>
+</body>
+</html>
