@@ -124,7 +124,7 @@ Provider katmanı `ProviderInterface` üzerinden genişletilebilir yapıdadır. 
 
 ## Skorlama ve sıralama
 
-İçerik skoru PDF’te verilen formüle göre hesaplanır:
+İçerik skoru aşağıda verilen formüle göre hesaplanır:
 
 ```text
 Final Skor = (Temel Puan * İçerik Türü Katsayısı) + Güncellik Puanı + Etkileşim Puanı
